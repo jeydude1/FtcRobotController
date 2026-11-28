@@ -1,4 +1,3 @@
-
 package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.hardware.limelightvision.LLResult;
@@ -63,6 +62,25 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
     private static final double BLOCKER_RAISE_MS = 1000.0;
     private ElapsedTime blockerTimer = new ElapsedTime();
     private boolean autoRpm = true;
+
+    // ================= ONE-BALL-AT-A-TIME FEEDER =================
+    // Feed one ball, stop as soon as the flywheel RPM drops (ball was shot),
+    // then wait until RPM is back at target before feeding the next ball.
+    // This stops ball 2 from being shot while the flywheel is still slow.
+
+    // RPM drop (from feed start) that means a ball just went through the flywheel.
+    private static final double SHOT_DROP_RPM = 100.0;
+    // Longest a single feed pulse can run if no shot is detected.
+    private static final double FEED_MAX_MS = 250.0;
+    // RPM must stay within rpmTolerance this long before the next ball is fed.
+    private static final double READY_STABLE_MS = 120.0;
+
+    private enum FeedState { WAIT_READY, FEEDING }
+    private FeedState feedState = FeedState.WAIT_READY;
+    private final ElapsedTime feedTimer = new ElapsedTime();
+    private final ElapsedTime readyTimer = new ElapsedTime();
+    private double rpmAtFeedStart = 0;
+    private int shotsFired = 0;
 
     // ================= RED CELL TAGS =================
 
@@ -154,22 +172,12 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
 
         while (opModeInInit()) {
 
-            if (gamepad1.dpad_up) {
-                farCell = true;
-            }
-
-            if (gamepad1.dpad_down) {
-                farCell = false;
-            }
-
-            selectTargetCell();
-
             GoalTarget preview = findGoal();
 
             telemetry.addLine("MEET 3 RED DISTANCE RPM");
             telemetry.addLine("RED ALLIANCE ONLY");
-            telemetry.addLine("DPAD UP = FAR CELL");
-            telemetry.addLine("DPAD DOWN = AUDIENCE CELL");
+            telemetry.addLine("STARTS ON FAR CELL");
+            telemetry.addLine("IN TELEOP: GP2 DPAD LEFT/RIGHT = FAR/AUDIENCE");
 
             telemetry.addData("Target", targetName());
             telemetry.addData("Tags Seen", preview.tagCount);
@@ -228,6 +236,20 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
                 autoRpm = false;
             }
 
+            // ================= SELECT RED CELL (TELEOP) =================
+            // Driver tells the robot which side it is on.
+            // Distance is then computed only from that cell's tags.
+
+            if (gamepad2.dpadLeftWasPressed()) {
+                farCell = true;           // FAR side  -> tags 30-33
+                selectTargetCell();
+            }
+
+            if (gamepad2.dpadRightWasPressed()) {
+                farCell = false;          // AUDIENCE side -> tags 34-37
+                selectTargetCell();
+            }
+
             if (gamepad2.leftTriggerWasPressed()) {
                 shooterEnabled = false;
                 shooter.setPower(0);
@@ -238,7 +260,9 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
 
             // ================= AUTO RPM =================
 
-            if (autoRpm && goal.visible && goal.distanceIn > 0) {
+            // Don't change the target while B is held: every ball in the
+            // volley uses the same RPM.
+            if (autoRpm && !gamepad2.b && goal.visible && goal.distanceIn > 0) {
                 targetRPM = rpmForDistance(goal.distanceIn);
             }
 
@@ -254,6 +278,11 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
 
             boolean atTargetSpeed =
                     Math.abs(rpmError) <= rpmTolerance;
+
+            // readyTimer = how long RPM has stayed continuously at target
+            if (!atTargetSpeed) {
+                readyTimer.reset();
+            }
 
             double shooterPower = 0;
 
@@ -334,6 +363,8 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
             if (gamepad2.bWasPressed()) {
                 blocker.setPosition(BLOCKER_UP);
                 blockerTimer.reset();
+                feedState = FeedState.WAIT_READY;
+                shotsFired = 0;
             }
 
             boolean blockerRaised =
@@ -341,16 +372,49 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
 
             if (gamepad2.b && blockerRaised) {
 
-                if (shooterEnabled && atTargetSpeed) {
+                switch (feedState) {
 
-                    spinner.setPower(FEEDER_POWER);
-                    intake.setPower(1.0);
-                }
-                else {
+                    case WAIT_READY:
+                        // Feeder stopped until RPM is back and steady.
+                        spinner.setPower(0.0);
+                        intake.setPower(0.0);
 
-                    spinner.setPower(0.0);
-                    intake.setPower(0.0);
+                        if (shooterEnabled && atTargetSpeed
+                                && readyTimer.milliseconds() >= READY_STABLE_MS) {
+                            rpmAtFeedStart = currentRPM;
+                            feedTimer.reset();
+                            feedState = FeedState.FEEDING;
+                            spinner.setPower(FEEDER_POWER);
+                            intake.setPower(1.0);
+                        }
+                        break;
+
+                    case FEEDING:
+                        boolean shotDetected =
+                                rpmAtFeedStart - currentRPM >= SHOT_DROP_RPM;
+
+                        if (!shooterEnabled || shotDetected
+                                || feedTimer.milliseconds() >= FEED_MAX_MS) {
+                            // Ball went through (or pulse timed out):
+                            // stop and wait for the flywheel to recover.
+                            spinner.setPower(0.0);
+                            intake.setPower(0.0);
+                            feedState = FeedState.WAIT_READY;
+                            readyTimer.reset();
+                            if (shotDetected) shotsFired++;
+                        } else {
+                            spinner.setPower(FEEDER_POWER);
+                            intake.setPower(1.0);
+                        }
+                        break;
                 }
+            }
+
+            // Releasing B stops the feeder (it used to keep running).
+            if (gamepad2.bWasReleased()) {
+                spinner.setPower(0.0);
+                intake.setPower(0.0);
+                feedState = FeedState.WAIT_READY;
             }
 
             // ================= TELEMETRY =================
@@ -361,6 +425,8 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
                     limelight.isConnected());
 
             telemetry.addData("Target", targetName());
+
+            telemetry.addLine("GP2 DPAD LEFT = FAR | DPAD RIGHT = AUDIENCE");
 
             telemetry.addData("Tags Seen", goal.tagCount);
 
@@ -393,10 +459,12 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
                     "%.2f V", batteryVoltageSensor.getVoltage());
 
             telemetry.addData("Feeder",
-                    gamepad2.b
-                            ? (shooterEnabled && atTargetSpeed
-                            ? "FEEDING" : "WAITING FOR RPM")
-                            : "OFF");
+                    !gamepad2.b ? "OFF"
+                            : !blockerRaised ? "RAISING BLOCKER"
+                            : feedState == FeedState.FEEDING ? "FEEDING"
+                            : "WAITING FOR RPM");
+
+            telemetry.addData("Shots Detected", shotsFired);
 
             telemetry.update();
         }
