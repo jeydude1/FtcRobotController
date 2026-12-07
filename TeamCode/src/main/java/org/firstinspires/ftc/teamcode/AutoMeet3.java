@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
@@ -48,6 +49,8 @@ public class AutoMeet3 extends LinearOpMode {
     private DcMotorEx shooter;
     private DcMotorEx spinner;
 
+    private Servo blocker;
+
     private VoltageSensor batteryVoltageSensor;
 
     private List<LynxModule> hubs;
@@ -57,6 +60,10 @@ public class AutoMeet3 extends LinearOpMode {
     private final int[] moveStartPositions = new int[4];
     private double moveMaxPower = 0;
 
+    // ================= SERVO =================
+
+    private static final double BLOCKER_UP = 0.5;
+    private static final double BLOCKER_DOWN = 0.2;
 
     // SHOOTER VELOCITY CONTROLLER
     // Same settings as TeleOp
@@ -68,7 +75,7 @@ public class AutoMeet3 extends LinearOpMode {
     private static final double kS = 0.04;
     private static final double kP = 0.0012;
 
-    private static final double TARGET_RPM = 2250.0;
+    private static final double TARGET_RPM = 2200;
     private static final double RPM_TOLERANCE = 90.0;
 
     private static final double FEEDER_POWER = 0.85;
@@ -135,6 +142,7 @@ public class AutoMeet3 extends LinearOpMode {
 
                 case START:
                     shooterEnabled = true;
+                    blocker.setPosition(BLOCKER_UP);
                     if (atTargetSpeed ||
                             runtime.milliseconds() > SHOOTER_READY_TIMEOUT) {
 
@@ -381,6 +389,7 @@ public class AutoMeet3 extends LinearOpMode {
         intake = hardwareMap.get(DcMotorEx.class, "intake");
         shooter = hardwareMap.get(DcMotorEx.class, "shooter");
         spinner = hardwareMap.get(DcMotorEx.class, "spinner");
+        blocker = hardwareMap.get(Servo.class, "blocker");
 
         batteryVoltageSensor =
                 hardwareMap.voltageSensor.iterator().next();

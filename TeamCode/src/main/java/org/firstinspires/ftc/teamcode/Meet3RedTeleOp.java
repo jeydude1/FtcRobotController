@@ -49,18 +49,18 @@ public class Meet3RedTeleOp extends LinearOpMode {
     private static final double MAX_ACHIEVABLE_RPM = 5200.0;
 
     private double targetRPM = 2250.0;
-    private double rpmTolerance = 90.0;
+    private double rpmTolerance = 95.0;
 
     private static final double kV = 1.0 / MAX_ACHIEVABLE_RPM;
     private static final double kS = 0.04;
     private static final double kP = 0.0012;
 
-    private static final double FEEDER_POWER = 0.85;
-
     private boolean shooterEnabled = false;
 
+    private static final double FEEDER_POWER = 0.90;
+
     // Time to let the blocker servo reach BLOCKER_UP before feeding
-    private static final double BLOCKER_RAISE_MS = 1000.0;
+    private static final double BLOCKER_RAISE_MS = 800.0;
     private ElapsedTime blockerTimer = new ElapsedTime();
     private boolean autoRpm = true;
 
@@ -81,19 +81,19 @@ public class Meet3RedTeleOp extends LinearOpMode {
     // ================= DISTANCE =================
 
     private static final double CAMERA_HEIGHT_IN = 16.25;
-    private static final double CAMERA_ANGLE_DEG = 22.0;
+    private static final double CAMERA_ANGLE_DEG = 21.5;
     private static final double GOAL_TAG_HEIGHT_IN = 50;
 
     // ================= RPM TABLE =================
 
     // step 5
     private static final double[] RPM_TABLE_DIST_IN = {
-            50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100
+            40, 45, 50, 55, 60, 65, 70, 75, 80
     };
 
     // step 32
     private static final double[] RPM_TABLE_RPM = {
-            2250, 2282, 2314, 2346, 2378, 2410, 2442, 2474, 2506, 2538, 2570
+            2200, 2225, 2255, 2300, 2365, 2440, 2525, 2600, 2670
     };
 
     // ================= INITIALIZATION =================
@@ -173,9 +173,6 @@ public class Meet3RedTeleOp extends LinearOpMode {
         // ================= MAIN LOOP =================
 
         while (opModeIsActive()) {
-
-            GoalTarget goal = findGoal();
-
             // ================= DRIVE =================
 
             double speed = gamepad1.left_bumper ? 0.4 : 1.0;
@@ -226,12 +223,17 @@ public class Meet3RedTeleOp extends LinearOpMode {
             if (gamepad2.dpadLeftWasPressed()) {
                 farCell = true;           // FAR side  -> tags 30-33
                 selectTargetCell();
+                autoRpm = true;
             }
 
             if (gamepad2.dpadRightWasPressed()) {
                 farCell = false;          // AUDIENCE side -> tags 34-37
                 selectTargetCell();
+                autoRpm = true;
             }
+
+            // Find the correct goal AFTER selecting the location
+            GoalTarget goal = findGoal();
 
             if (gamepad2.leftTriggerWasPressed()) {
                 shooterEnabled = false;
