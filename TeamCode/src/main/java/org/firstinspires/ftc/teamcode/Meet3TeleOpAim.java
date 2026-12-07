@@ -34,8 +34,6 @@ public class Meet3TeleOpAim extends LinearOpMode {
 
     private Servo blocker;
 
-    private VoltageSensor batteryVoltageSensor;
-
     private Limelight3A limelight;
 
     // ================= SERVO =================
@@ -131,9 +129,6 @@ public class Meet3TeleOpAim extends LinearOpMode {
 
         blocker = hardwareMap.get(Servo.class, "blocker");
 
-        batteryVoltageSensor =
-                hardwareMap.voltageSensor.iterator().next();
-
         limelight = hardwareMap.get(Limelight3A.class, "limelight");
 
         limelight.setPollRateHz(50);
@@ -222,20 +217,6 @@ public class Meet3TeleOpAim extends LinearOpMode {
 
             if (gamepad2.leftBumperWasPressed()) {
                 shooterEnabled = !shooterEnabled;
-            }
-
-            if (gamepad2.yWasPressed()) {
-                autoRpm = !autoRpm;
-            }
-
-            if (gamepad2.dpadUpWasPressed()) {
-                targetRPM += 50;
-                autoRpm = false;
-            }
-
-            if (gamepad2.dpadDownWasPressed()) {
-                targetRPM -= 50;
-                autoRpm = false;
             }
 
             // ================= SELECT RED CELL (TELEOP) =================
@@ -424,9 +405,6 @@ public class Meet3TeleOpAim extends LinearOpMode {
 
             telemetry.addData("At Target Speed",
                     atTargetSpeed);
-
-            telemetry.addData("Battery",
-                    "%.2f V", batteryVoltageSensor.getVoltage());
 
             telemetry.addData("Feeder",
                     gamepad2.b
