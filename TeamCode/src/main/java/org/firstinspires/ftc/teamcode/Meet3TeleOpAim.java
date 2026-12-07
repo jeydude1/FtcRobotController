@@ -17,7 +17,7 @@ import com.qualcomm.robotcore.util.Range;
 
 import java.util.List;
 
-@TeleOp(name = "Meet 3 RED", group = "TeleOp")
+@TeleOp(name = "Meet 3 AIM Shoot", group = "TeleOp")
 
 public class Meet3TeleOpAim extends LinearOpMode {
 
