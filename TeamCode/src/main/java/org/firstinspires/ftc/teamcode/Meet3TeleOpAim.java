@@ -1,9 +1,9 @@
-
 package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
+import com.qualcomm.hardware.lynx.LynxModule;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -35,6 +35,9 @@ public class Meet3TeleOpAim extends LinearOpMode {
     private Servo blocker;
 
     private Limelight3A limelight;
+
+    // All hubs, for bulk reads (cache is cleared at the top of each loop)
+    private List<LynxModule> hubs;
 
     // ================= SERVO =================
 
@@ -118,6 +121,13 @@ public class Meet3TeleOpAim extends LinearOpMode {
 
         // Hardware mapping
 
+        // Read all motor encoders in one request per hub instead of one
+        // request per call, so the loop (and the speed ramp) runs faster.
+        // The cache is cleared at the top of every loop.
+        hubs = hardwareMap.getAll(LynxModule.class);
+        for (LynxModule hub : hubs) {
+            hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
+        }
         frontLeft = hardwareMap.get(DcMotor.class, "frontleft");
         frontRight = hardwareMap.get(DcMotor.class, "frontright");
         backLeft = hardwareMap.get(DcMotor.class, "backleft");
@@ -190,6 +200,13 @@ public class Meet3TeleOpAim extends LinearOpMode {
         // ================= MAIN LOOP =================
 
         while (opModeIsActive()) {
+
+            // MANUAL bulk caching: clear once per loop so every read below
+            // (shooter velocity, etc.) uses fresh data from a single hub read.
+            for (LynxModule hub : hubs) {
+                hub.clearBulkCache();
+            }
+
             // ================= DRIVE =================
 
             double speed = gamepad1.left_bumper ? 0.4 : 1.0;
