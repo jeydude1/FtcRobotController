@@ -60,7 +60,7 @@ public class Meet3BlueTeleOp extends LinearOpMode {
     private static final double FEEDER_POWER = 0.90;
 
     // Time to let the blocker servo reach BLOCKER_UP before feeding
-    private static final double BLOCKER_RAISE_MS = 800.0;
+    private static final double BLOCKER_RAISE_MS = 500.0;
     private ElapsedTime blockerTimer = new ElapsedTime();
     private boolean autoRpm = true;
 
@@ -346,18 +346,12 @@ public class Meet3BlueTeleOp extends LinearOpMode {
             boolean blockerRaised =
                     blockerTimer.milliseconds() >= BLOCKER_RAISE_MS;
 
-            if (gamepad2.b && blockerRaised) {
-
-                if (shooterEnabled && atTargetSpeed) {
-
-                    spinner.setPower(FEEDER_POWER);
-                    intake.setPower(1.0);
-                }
-                else {
-
-                    spinner.setPower(0.0);
-                    intake.setPower(0.0);
-                }
+            if (gamepad2.b && blockerRaised && shooterEnabled && atTargetSpeed) {
+                spinner.setPower(FEEDER_POWER);
+                intake.setPower(1.0);
+            } else if (gamepad2.b) {
+                spinner.setPower(0);
+                intake.setPower(0);
             }
 
             // ================= TELEMETRY =================
