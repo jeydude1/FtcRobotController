@@ -202,20 +202,7 @@ public class Meet3RedTeleOp extends LinearOpMode {
                 shooterEnabled = !shooterEnabled;
             }
 
-            if (gamepad2.yWasPressed()) {
-                autoRpm = !autoRpm;
-            }
-
-            if (gamepad2.dpadUpWasPressed()) {
-                targetRPM += 50;
-                autoRpm = false;
-            }
-
-            if (gamepad2.dpadDownWasPressed()) {
-                targetRPM -= 50;
-                autoRpm = false;
-            }
-
+    
             // ================= SELECT RED CELL (TELEOP) =================
             // Driver tells the robot which side it is on.
             // Distance is then computed only from that cell's tags.
