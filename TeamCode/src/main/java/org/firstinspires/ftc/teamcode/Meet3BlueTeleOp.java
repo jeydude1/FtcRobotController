@@ -74,7 +74,7 @@ public class Meet3BlueTeleOp extends LinearOpMode {
             42, 43, 44, 45
     };
 
-    private boolean farCell = true;
+    private boolean farCell = false;
 
     private int[] targetTags = BLUE_FAR_CELL_TAGS;
 
@@ -202,32 +202,18 @@ public class Meet3BlueTeleOp extends LinearOpMode {
                 shooterEnabled = !shooterEnabled;
             }
 
-            if (gamepad2.yWasPressed()) {
-                autoRpm = !autoRpm;
-            }
-
-            if (gamepad2.dpadUpWasPressed()) {
-                targetRPM += 50;
-                autoRpm = false;
-            }
-
-            if (gamepad2.dpadDownWasPressed()) {
-                targetRPM -= 50;
-                autoRpm = false;
-            }
-
             // ================= SELECT BLUE CELL (TELEOP) =================
             // Driver tells the robot which side it is on.
             // Distance is then computed only from that cell's tags.
 
             if (gamepad2.dpadLeftWasPressed()) {
-                farCell = true;           // FAR side  -> tags 30-33
+                farCell = true;           // FAR side  -> tags 42-45
                 selectTargetCell();
                 autoRpm = true;
             }
 
             if (gamepad2.dpadRightWasPressed()) {
-                farCell = false;          // AUDIENCE side -> tags 34-37
+                farCell = false;          // AUDIENCE side -> tags 38-41
                 selectTargetCell();
                 autoRpm = true;
             }
@@ -425,8 +411,8 @@ public class Meet3BlueTeleOp extends LinearOpMode {
     private String targetName() {
 
         return farCell
-                ? "BLUE FAR CELL (30-33)"
-                : "BLUE AUDIENCE CELL (34-37)";
+                ? "BLUE FAR CELL (42-45)"
+                : "BLUE AUDIENCE CELL (38-41)";
     }
 
     private boolean isTargetTag(int id) {
