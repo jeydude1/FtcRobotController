@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode;
 
+import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -10,16 +11,27 @@ import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
-@Autonomous(name = "Auto Meet 2 Short", group = "Autonomous")
-public class AutoMeet2Short extends LinearOpMode {
+import java.util.List;
+@Autonomous(name = "Auto Meet 3 Short", group = "Autonomous")
+public class AutoMeet3Short extends LinearOpMode {
 
     // DRIVE CONSTANTS
-    private static final double TICKS_PER_REV = 537.6;
-    private static final double WHEEL_DIAMETER_INCHES = 4.0;
+    private static final double TICKS_PER_REV = 384.5;   // goBILDA 5203 13.7:1 (435 RPM) encoder ticks per output rev
+    private static final double WHEEL_DIAMETER_INCHES = 104.0 / 25.4;   // 104 mm mecanum wheel = 4.094 in
     private static final double GEAR_RATIO = 1.0;
     private static final double CORRECTION_VALUE = 0.92;
     private static final double STRAFE_MULTIPLIER = 1.1;
-    private static final double DRIVE_SPEED = 0.5;
+    private static final double SLOW_DRIVE_SPEED = 0.5;
+    private static final double DRIVE_SPEED = 0.70;
+
+    private static final int DRIVE_TOLERANCE = 20;
+
+    // SPEED RAMP (smooth starts and stops)
+    // Each move starts at MIN_DRIVE_POWER, speeds up over RAMP_UP_TICKS,
+    // and slows back down over the last RAMP_DOWN_TICKS before the target.
+    private static final double MIN_DRIVE_POWER = 0.15;
+    private static final double RAMP_UP_TICKS = 150;     // ~5.5 in
+    private static final double RAMP_DOWN_TICKS = 300;   // ~11 in
 
     private static final double TICKS_PER_INCH =
             (TICKS_PER_REV * GEAR_RATIO /
@@ -36,8 +48,21 @@ public class AutoMeet2Short extends LinearOpMode {
     private DcMotorEx shooter;
     private DcMotorEx spinner;
 
+    private Servo blocker;
+
     private VoltageSensor batteryVoltageSensor;
 
+    private List<LynxModule> hubs;
+
+    // Current move, used by the speed ramp
+    private DcMotorEx[] driveMotors;
+    private final int[] moveStartPositions = new int[4];
+    private double moveMaxPower = 0;
+
+    // ================= SERVO =================
+
+    private static final double BLOCKER_UP = 0.5;
+    private static final double BLOCKER_DOWN = 0.2;
 
     // SHOOTER VELOCITY CONTROLLER
     // Same settings as TeleOp
@@ -49,14 +74,14 @@ public class AutoMeet2Short extends LinearOpMode {
     private static final double kS = 0.04;
     private static final double kP = 0.0012;
 
-    private static final double TARGET_RPM = 2200.0;
+    private static final double TARGET_RPM = 2080;
     private static final double RPM_TOLERANCE = 90.0;
 
     private static final double FEEDER_POWER = 0.85;
 
     private static final double SHOOTER_READY_TIMEOUT = 3000;
-    private static final double SHOOTING_TIME = 4000;
-    private static final double WAIT_TIME = 0;
+    private static final double SHOOTING_TIME = 3000;
+    private static final double WAIT_TIME = 5000;
 
     private boolean shooterEnabled = false;
     private boolean atTargetSpeed = false;
@@ -92,7 +117,7 @@ public class AutoMeet2Short extends LinearOpMode {
 
         initDrive();
 
-        telemetry.addLine("Auto Meet 2 Ready");
+        telemetry.addLine("Auto Meet 3 Short Ready");
         telemetry.addLine("Velocity Shooter Ready");
         telemetry.update();
 
@@ -107,6 +132,11 @@ public class AutoMeet2Short extends LinearOpMode {
 
         while (opModeIsActive() && state != AutoState.DONE) {
 
+            // Fresh sensor readings for this loop (one bulk read per hub)
+            for (LynxModule hub : hubs) {
+                hub.clearBulkCache();
+            }
+
             boolean feedRequested = false;
 
             switch (state) {
@@ -114,7 +144,7 @@ public class AutoMeet2Short extends LinearOpMode {
                 case START:
 
                     shooterEnabled = true;
-
+                    blocker.setPosition(BLOCKER_UP);
                     if (atTargetSpeed ||
                             runtime.milliseconds() > SHOOTER_READY_TIMEOUT) {
 
@@ -127,7 +157,7 @@ public class AutoMeet2Short extends LinearOpMode {
                 case MOVE_FORWARD:
 
                     if (!moveStarted) {
-                        drive(-7, DRIVE_SPEED);
+                        drive(-9, DRIVE_SPEED);
                         moveStarted = true;
                     }
 
@@ -172,7 +202,8 @@ public class AutoMeet2Short extends LinearOpMode {
                     shooterEnabled = false;
 
                     if (!moveStarted) {
-                        strafe(-30, DRIVE_SPEED);
+                        stopIntake();
+                        strafe(-48, DRIVE_SPEED);
                         moveStarted = true;
                     }
 
@@ -236,6 +267,11 @@ public class AutoMeet2Short extends LinearOpMode {
 
                 case DONE:
                     break;
+            }
+
+            // Adjust drive speed for the move in progress
+            if (moveStarted) {
+                updateDriveRamp();
             }
 
             updateShooter(feedRequested);
@@ -335,7 +371,8 @@ public class AutoMeet2Short extends LinearOpMode {
         if (feedRequested && shooterEnabled && atTargetSpeed) {
             spinner.setPower(FEEDER_POWER);
             intake.setPower(1.0);
-        } else {
+        }
+        else {
             spinner.setPower(0.0);
             intake.setPower(0.0);
         }
@@ -344,14 +381,25 @@ public class AutoMeet2Short extends LinearOpMode {
     // HARDWARE INITIALIZATION
     private void initDrive() {
 
+        // Read all motor encoders in one request per hub instead of one
+        // request per call, so the loop (and the speed ramp) runs faster.
+        // The cache is cleared at the top of every loop.
+        hubs = hardwareMap.getAll(LynxModule.class);
+        for (LynxModule hub : hubs) {
+            hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
+        }
+
         frontLeft = hardwareMap.get(DcMotorEx.class, "frontleft");
         frontRight = hardwareMap.get(DcMotorEx.class, "frontright");
         backLeft = hardwareMap.get(DcMotorEx.class, "backleft");
         backRight = hardwareMap.get(DcMotorEx.class, "backright");
 
+        driveMotors = new DcMotorEx[]{frontLeft, frontRight, backLeft, backRight};
+
         intake = hardwareMap.get(DcMotorEx.class, "intake");
         shooter = hardwareMap.get(DcMotorEx.class, "shooter");
         spinner = hardwareMap.get(DcMotorEx.class, "spinner");
+        blocker = hardwareMap.get(Servo.class, "blocker");
 
         batteryVoltageSensor =
                 hardwareMap.voltageSensor.iterator().next();
@@ -420,6 +468,11 @@ public class AutoMeet2Short extends LinearOpMode {
             int blT,
             int brT) {
 
+        // Remember where this move started, for the speed ramp
+        for (int i = 0; i < 4; i++) {
+            moveStartPositions[i] = driveMotors[i].getCurrentPosition();
+        }
+
         frontLeft.setTargetPosition(
                 frontLeft.getCurrentPosition() + flT
         );
@@ -439,29 +492,68 @@ public class AutoMeet2Short extends LinearOpMode {
 
     private void runToPosition(double power) {
 
-        DcMotorEx[] motors = {
-                frontLeft,
-                frontRight,
-                backLeft,
-                backRight
-        };
+        // The move starts slow; updateDriveRamp() speeds it up each loop
+        moveMaxPower = Math.abs(power);
 
-        for (DcMotorEx motor : motors) {
+        for (DcMotorEx motor : driveMotors) {
 
             if (motor.getMode() != DcMotor.RunMode.RUN_TO_POSITION) {
                 motor.setMode(DcMotor.RunMode.RUN_TO_POSITION);
             }
 
-            motor.setPower(Math.abs(power));
+            motor.setPower(Math.min(MIN_DRIVE_POWER, moveMaxPower));
+        }
+    }
+
+    // Called every loop while a move is running.
+    // Power climbs from MIN_DRIVE_POWER as the robot leaves the start and
+    // drops back to MIN_DRIVE_POWER as it nears the target, so the robot
+    // doesn't jerk when starting or skid when stopping.
+    private void updateDriveRamp() {
+
+        double traveled = 0;
+        double remaining = 0;
+
+        for (int i = 0; i < 4; i++) {
+            int pos = driveMotors[i].getCurrentPosition();
+            traveled += Math.abs(pos - moveStartPositions[i]);
+            remaining += Math.abs(driveMotors[i].getTargetPosition() - pos);
+        }
+
+        // Average across the four wheels
+        traveled /= 4.0;
+        remaining /= 4.0;
+
+        double minPower = Math.min(MIN_DRIVE_POWER, moveMaxPower);
+        double range = moveMaxPower - minPower;
+
+        double rampUp = minPower + (traveled / RAMP_UP_TICKS) * range;
+        double rampDown = minPower + (remaining / RAMP_DOWN_TICKS) * range;
+
+        double power = Range.clip(
+                Math.min(rampUp, rampDown),
+                minPower,
+                moveMaxPower
+        );
+
+        for (DcMotorEx motor : driveMotors) {
+            motor.setPower(power);
         }
     }
 
     private boolean driveCompleted() {
 
-        return !frontLeft.isBusy()
-                && !frontRight.isBusy()
-                && !backLeft.isBusy()
-                && !backRight.isBusy();
+        return Math.abs(frontLeft.getTargetPosition()
+                - frontLeft.getCurrentPosition()) <= DRIVE_TOLERANCE
+
+                && Math.abs(frontRight.getTargetPosition()
+                - frontRight.getCurrentPosition()) <= DRIVE_TOLERANCE
+
+                && Math.abs(backLeft.getTargetPosition()
+                - backLeft.getCurrentPosition()) <= DRIVE_TOLERANCE
+
+                && Math.abs(backRight.getTargetPosition()
+                - backRight.getCurrentPosition()) <= DRIVE_TOLERANCE;
     }
 
     private void stopDrive() {
@@ -470,8 +562,9 @@ public class AutoMeet2Short extends LinearOpMode {
                 frontLeft, frontRight, backLeft, backRight
         }) {
 
+            // Stay in RUN_TO_POSITION between moves; the next move sets
+            // new targets and power.
             motor.setPower(0);
-            motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         }
     }
 
@@ -480,7 +573,10 @@ public class AutoMeet2Short extends LinearOpMode {
     private void stopAllMotors() {
 
         stopDrive();
+        stopIntake();
 
+    }
+    private void stopIntake() {
         if (shooter != null) shooter.setPower(0);
         if (intake != null) intake.setPower(0);
         if (spinner != null) spinner.setPower(0);

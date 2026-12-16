@@ -88,12 +88,12 @@ public class Meet3BlueTeleOp extends LinearOpMode {
 
     // step 5
     private static final double[] RPM_TABLE_DIST_IN = {
-            40, 45, 50, 55, 60, 65, 70, 75, 80
+            40, 45, 50, 55, 60, 65, 70, 75, 80, 85
     };
 
     // step 32
     private static final double[] RPM_TABLE_RPM = {
-            2200, 2225, 2255, 2300, 2365, 2440, 2525, 2600, 2670
+            2080, 2110, 2180, 2220, 2270, 2340, 2360, 2490, 2570, 2610
     };
 
     // ================= INITIALIZATION =================
