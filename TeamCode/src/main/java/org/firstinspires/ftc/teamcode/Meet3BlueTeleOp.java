@@ -76,7 +76,18 @@ public class Meet3BlueTeleOp extends LinearOpMode {
 
     private boolean farCell = false;
 
-    private int[] targetTags = BLUE_FAR_CELL_TAGS;
+    private int[] targetTags = BLUE_AUDIENCE_CELL_TAGS;
+
+    // ================= AUTO SIDE SELECT =================
+    // The robot switches FAR/AUDIENCE by itself from the tags the camera sees.
+    // GP2 DPAD UP turns this on/off. DPAD LEFT/RIGHT still sets the side manually.
+
+    private boolean autoSide = true;
+
+    // Camera must keep seeing the other side this long before we switch (filters flicker)
+    private static final double SIDE_SWITCH_CONFIRM_MS = 200.0;
+    private ElapsedTime sideTimer = new ElapsedTime();
+    private Boolean pendingSideFar = null;
 
     // ================= DISTANCE =================
 
@@ -159,11 +170,13 @@ public class Meet3BlueTeleOp extends LinearOpMode {
             
             telemetry.addLine("MEET 3 BLUE DISTANCE RPM");
             telemetry.addLine("BLUE ALLIANCE ONLY");
-            telemetry.addLine("STARTS ON FAR CELL");
-            telemetry.addLine("IN TELEOP: GP2 DPAD LEFT/RIGHT = FAR/AUDIENCE");
+            telemetry.addLine("STARTS ON AUDIENCE CELL (AFTER AUTO)");
+            telemetry.addLine("SIDE IS AUTO FROM CAMERA TAGS (GP2 DPAD UP = AUTO ON/OFF)");
+            telemetry.addLine("MANUAL: GP2 DPAD LEFT/RIGHT = FAR/AUDIENCE");
 
             telemetry.addData("Target", targetName());
-            telemetry.addData("Tags Seen", preview.tagCount);
+            telemetry.addData("Tags Seen", "%d (%s)", preview.tagCount, preview.targetIds);
+            telemetry.addData("All Tags In View", preview.allIds);
             telemetry.addData("Limelight Connected",
                     limelight.isConnected());
 
@@ -216,6 +229,12 @@ public class Meet3BlueTeleOp extends LinearOpMode {
                 farCell = false;          // AUDIENCE side -> tags 38-41
                 selectTargetCell();
                 autoRpm = true;
+            }
+
+            // Turn automatic side detection on/off
+            if (gamepad2.dpadUpWasPressed()) {
+                autoSide = !autoSide;
+                pendingSideFar = null;
             }
 
             // Find the correct goal AFTER selecting the location
@@ -349,7 +368,12 @@ public class Meet3BlueTeleOp extends LinearOpMode {
 
             telemetry.addData("Target", targetName());
 
-            telemetry.addData("Tags Seen", goal.tagCount);
+            telemetry.addData("Side Select",
+                    autoSide ? "AUTO (camera)" : "MANUAL (dpad)");
+
+            telemetry.addData("Tags Seen", "%d (%s)", goal.tagCount, goal.targetIds);
+
+            telemetry.addData("All Tags In View", goal.allIds);
 
             telemetry.addData("Goal Visible", goal.visible);
 
@@ -399,6 +423,8 @@ public class Meet3BlueTeleOp extends LinearOpMode {
         int tagCount = 0;
         double ty = 0;
         double distanceIn = 0;
+        String targetIds = "none";   // ids of the tags used for the goal
+        String allIds = "none";      // ids of every tag in view
     }
 
     private void selectTargetCell() {
@@ -413,6 +439,60 @@ public class Meet3BlueTeleOp extends LinearOpMode {
         return farCell
                 ? "BLUE FAR CELL (42-45)"
                 : "BLUE AUDIENCE CELL (38-41)";
+    }
+
+    private static boolean inList(int[] list, int id) {
+
+        for (int tag : list) {
+            if (tag == id) return true;
+        }
+
+        return false;
+    }
+
+    // Switch FAR/AUDIENCE from the tags the camera sees.
+    // The side with more tags in view wins. A tie (or no blue tags) changes nothing.
+    // The new side must be seen for SIDE_SWITCH_CONFIRM_MS before we switch.
+    private void updateSideFromTags(List<LLResultTypes.FiducialResult> tags) {
+
+        if (!autoSide) {
+            pendingSideFar = null;
+            return;
+        }
+
+        int farSeen = 0;
+        int audienceSeen = 0;
+
+        for (LLResultTypes.FiducialResult tag : tags) {
+            int id = tag.getFiducialId();
+            if (inList(BLUE_FAR_CELL_TAGS, id)) farSeen++;
+            if (inList(BLUE_AUDIENCE_CELL_TAGS, id)) audienceSeen++;
+        }
+
+        if (farSeen == audienceSeen) {
+            pendingSideFar = null;       // nothing seen, or can't tell
+            return;
+        }
+
+        boolean wantFar = farSeen > audienceSeen;
+
+        if (wantFar == farCell) {
+            pendingSideFar = null;       // already on the right side
+            return;
+        }
+
+        if (pendingSideFar == null || pendingSideFar != wantFar) {
+            pendingSideFar = wantFar;    // start confirming the new side
+            sideTimer.reset();
+            return;
+        }
+
+        if (sideTimer.milliseconds() >= SIDE_SWITCH_CONFIRM_MS) {
+            farCell = wantFar;
+            selectTargetCell();
+            autoRpm = true;
+            pendingSideFar = null;
+        }
     }
 
     private boolean isTargetTag(int id) {
@@ -431,6 +511,7 @@ public class Meet3BlueTeleOp extends LinearOpMode {
         LLResult result = limelight.getLatestResult();
 
         if (result == null || !result.isValid()) {
+            pendingSideFar = null;
             return goal;
         }
 
@@ -439,13 +520,30 @@ public class Meet3BlueTeleOp extends LinearOpMode {
         List<LLResultTypes.FiducialResult> tags =
                 result.getFiducialResults();
 
+        // Decide FAR or AUDIENCE from ALL blue tags in view, before filtering.
+        updateSideFromTags(tags);
+
+        StringBuilder allIds = new StringBuilder();
+        StringBuilder targetIds = new StringBuilder();
+
         for (LLResultTypes.FiducialResult tag : tags) {
 
-            if (isTargetTag(tag.getFiducialId())) {
+            int id = tag.getFiducialId();
+
+            if (allIds.length() > 0) allIds.append(", ");
+            allIds.append(id);
+
+            if (isTargetTag(id)) {
                 tySum += tag.getTargetYDegrees();
                 goal.tagCount++;
+
+                if (targetIds.length() > 0) targetIds.append(", ");
+                targetIds.append(id);
             }
         }
+
+        if (allIds.length() > 0) goal.allIds = allIds.toString();
+        if (targetIds.length() > 0) goal.targetIds = targetIds.toString();
 
         if (goal.tagCount > 0) {
             goal.visible = true;
