@@ -5,6 +5,8 @@ import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 
+import com.qualcomm.hardware.lynx.LynxModule;
+
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -37,6 +39,8 @@ public class Meet3RedTeleOp extends LinearOpMode {
     private VoltageSensor batteryVoltageSensor;
 
     private Limelight3A limelight;
+
+    private List<LynxModule> hubs;
 
     // ================= SERVO =================
 
@@ -134,6 +138,14 @@ public class Meet3RedTeleOp extends LinearOpMode {
         limelight.pipelineSwitch(0);
         limelight.start();
 
+        // Hub bulk caching: read all motor/encoder/sensor data from each hub in
+        // ONE request per loop instead of one request per call, so the loop runs
+        // faster. The cache is cleared at the top of every loop (init and main).
+        hubs = hardwareMap.getAll(LynxModule.class);
+        for (LynxModule hub : hubs) {
+            hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
+        }
+
         // Motor directions
 
         frontLeft.setDirection(DcMotor.Direction.REVERSE);
@@ -166,6 +178,10 @@ public class Meet3RedTeleOp extends LinearOpMode {
         // ================= INIT: SELECT RED CELL =================
 
         while (opModeInInit()) {
+            for (LynxModule hub : hubs) {
+                hub.clearBulkCache();
+            }
+
             GoalTarget preview = findGoal();
             
             telemetry.addLine("MEET 3 RED DISTANCE RPM");
@@ -186,6 +202,12 @@ public class Meet3RedTeleOp extends LinearOpMode {
         // ================= MAIN LOOP =================
 
         while (opModeIsActive()) {
+
+            // Fresh sensor readings for this loop (one bulk read per hub)
+            for (LynxModule hub : hubs) {
+                hub.clearBulkCache();
+            }
+
             // ================= DRIVE =================
 
             double speed = gamepad1.left_bumper ? 0.4 : 1.0;
