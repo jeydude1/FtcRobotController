@@ -207,7 +207,7 @@ public class AutoBlueTeleOp extends LinearOpMode {
 
             GoalTarget preview = findGoal();
             updateIndicator();
-            
+
             telemetry.addLine("MEET 3 BLUE DISTANCE RPM");
             telemetry.addLine("BLUE ALLIANCE ONLY");
             telemetry.addLine("STARTS ON ALLIANCE CELL");
@@ -222,7 +222,7 @@ public class AutoBlueTeleOp extends LinearOpMode {
             if (indicator != null) {
                 telemetry.addData("Indicator found", indicator.getPosition());
             } else {
-                telemetry.addData("Indicator NOT found","");
+                telemetry.addData("Indicator NOT found", "");
 
             }
 
@@ -267,7 +267,7 @@ public class AutoBlueTeleOp extends LinearOpMode {
                 shooterEnabled = !shooterEnabled;
             }
 
-    
+
             // ================= SELECT BLUE CELL (TELEOP) =================
             // Driver tells the robot which side it is on.
             // Distance is then computed only from that cell's tags.
@@ -420,7 +420,7 @@ public class AutoBlueTeleOp extends LinearOpMode {
                 intake.setPower(0);
             }
 
-                // ================= TELEMETRY =================
+            // ================= TELEMETRY =================
 
             telemetry.addLine("===== BLUE LIMELIGHT =====");
 
