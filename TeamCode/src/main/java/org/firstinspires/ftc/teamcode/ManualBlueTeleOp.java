@@ -19,9 +19,9 @@ import com.qualcomm.robotcore.util.Range;
 
 import java.util.List;
 
-@TeleOp(name = "Meet 3 BLUE", group = "TeleOp")
+@TeleOp(name = "Manual BLUE", group = "TeleOp")
 
-public class Meet3BlueTeleOp extends LinearOpMode {
+public class ManualBlueTeleOp extends LinearOpMode {
 
     // ================= HARDWARE =================
 

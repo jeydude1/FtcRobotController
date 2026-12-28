@@ -16,10 +16,11 @@ public class ServoTest extends LinearOpMode {
 
     // ================= HARDWARE =================
 
-    private Servo blocker;
+    private Servo rightflower;
+    private Servo leftflower;
 
-    private static final double BLOCKER_DOWN = 0.2;
-    private static final double BLOCKER_UP = 0.5;
+    private static double left_servo = 0.5;
+    private static double right_servo = 0.5;
 
     // ================= SHOOTER CONSTANTS =================
 
@@ -46,7 +47,8 @@ public class ServoTest extends LinearOpMode {
 
         // ================= HARDWARE INITIALIZATION =================
 
-        blocker = hardwareMap.get(Servo.class, "blocker");
+        leftflower = hardwareMap.get(Servo.class, "leftflower");
+        rightflower = hardwareMap.get(Servo.class, "rightflower");
 
         // ================= MOTOR DIRECTIONS =================
 
@@ -59,11 +61,22 @@ public class ServoTest extends LinearOpMode {
 
         while (opModeIsActive()) {
             if(gamepad1.aWasPressed()){
-                blocker.setPosition(BLOCKER_UP);
+                leftflower.setPosition(left_servo);
+                left_servo = left_servo + 0.01;
+                rightflower.setPosition(right_servo);
+                right_servo = right_servo - 0.01;
+                sleep(500);
             }
-            if(gamepad1.bWasPressed()){
-                blocker.setPosition(BLOCKER_DOWN);
+            if(gamepad1.bWasPressed()) {
+                leftflower.setPosition(left_servo);
+                left_servo = left_servo - 0.01;
+                rightflower.setPosition(right_servo);
+                right_servo = right_servo + 0.01;
+                sleep(500);
             }
+
+            telemetry.addLine("Left Position: "+leftflower.getPosition());
+            telemetry.addLine("Right Position: "+rightflower.getPosition());
             telemetry.update();
         }
     }

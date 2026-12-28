@@ -4,21 +4,25 @@ import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 
+import com.qualcomm.hardware.lynx.LynxModule;
+
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.ServoImplEx;
+import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 import java.util.List;
 
-@TeleOp(name = "Meet 3 RED Distance RPM", group = "TeleOp")
+@TeleOp(name = "Auto Blue", group = "TeleOp")
 
-public class Meet3TeleOpLimelight extends LinearOpMode {
+public class AutoBlueTeleOp extends LinearOpMode {
 
     // ================= HARDWARE =================
 
@@ -32,15 +36,31 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
     private DcMotor spinner;
 
     private Servo blocker;
+    private Servo leftflower;
+    private Servo rightflower;
+    private ServoImplEx indicator;   // goBILDA RGB indicator light (PWM)
 
     private VoltageSensor batteryVoltageSensor;
 
     private Limelight3A limelight;
 
+    private List<LynxModule> hubs;
+
     // ================= SERVO =================
 
     private static final double BLOCKER_UP = 0.5;
     private static final double BLOCKER_DOWN = 0.2;
+    private static final double LEFT_FLOWER_UP = 0.04;
+    private static final double LEFT_FLOWER_DOWN = 0.645;
+    private static final double RIGHT_FLOWER_UP = 0.75;
+    private static final double RIGHT_FLOWER_DOWN = 0.135;
+
+    // goBILDA RGB indicator light: servo position -> color (PWM range 500-2500 us).
+    // Shows which side the robot thinks it is on.
+    private static final double INDICATOR_FAR = 0.500;        // green
+    private static final double INDICATOR_AUDIENCE = 0.666;   // purple
+    private static final double INDICATOR_OFF = 0.0;
+
 
     // ================= SHOOTER =================
 
@@ -48,68 +68,62 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
     private static final double MAX_ACHIEVABLE_RPM = 5200.0;
 
     private double targetRPM = 2250.0;
-    private double rpmTolerance = 90.0;
+    private double rpmTolerance = 95.0;
 
     private static final double kV = 1.0 / MAX_ACHIEVABLE_RPM;
     private static final double kS = 0.04;
     private static final double kP = 0.0012;
 
-    private static final double FEEDER_POWER = 0.85;
-
     private boolean shooterEnabled = false;
 
+    private static final double FEEDER_POWER = 0.90;
+
     // Time to let the blocker servo reach BLOCKER_UP before feeding
-    private static final double BLOCKER_RAISE_MS = 1000.0;
+    private static final double BLOCKER_RAISE_MS = 500.0;
     private ElapsedTime blockerTimer = new ElapsedTime();
     private boolean autoRpm = true;
 
-    // ================= ONE-BALL-AT-A-TIME FEEDER =================
-    // Feed one ball, stop as soon as the flywheel RPM drops (ball was shot),
-    // then wait until RPM is back at target before feeding the next ball.
-    // This stops ball 2 from being shot while the flywheel is still slow.
+    // ================= BLUE CELL TAGS =================
 
-    // RPM drop (from feed start) that means a ball just went through the flywheel.
-    private static final double SHOT_DROP_RPM = 100.0;
-    // Longest a single feed pulse can run if no shot is detected.
-    private static final double FEED_MAX_MS = 250.0;
-    // RPM must stay within rpmTolerance this long before the next ball is fed.
-    private static final double READY_STABLE_MS = 120.0;
-
-    private enum FeedState { WAIT_READY, FEEDING }
-    private FeedState feedState = FeedState.WAIT_READY;
-    private final ElapsedTime feedTimer = new ElapsedTime();
-    private final ElapsedTime readyTimer = new ElapsedTime();
-    private double rpmAtFeedStart = 0;
-    private int shotsFired = 0;
-
-    // ================= RED CELL TAGS =================
-
-    private static final int[] RED_FAR_CELL_TAGS = {
-            30, 31, 32, 33
+    private static final int[] BLUE_AUDIENCE_CELL_TAGS = {
+            38, 39, 40, 41
     };
 
-    private static final int[] RED_AUDIENCE_CELL_TAGS = {
-            34, 35, 36, 37
+    private static final int[] BLUE_FAR_CELL_TAGS = {
+            42, 43, 44, 45
     };
 
-    private boolean farCell = true;
+    private boolean farCell = false;
 
-    private int[] targetTags = RED_FAR_CELL_TAGS;
+    private int[] targetTags = BLUE_AUDIENCE_CELL_TAGS;
+
+    // ================= AUTO SIDE SELECT =================
+    // The robot switches FAR/AUDIENCE by itself from the tags the camera sees.
+    // GP2 DPAD UP turns this on/off. DPAD LEFT/RIGHT still sets the side manually.
+
+    private boolean autoSide = true;
+
+    // Camera must keep seeing the other side this long before we switch (filters flicker)
+    private static final double SIDE_SWITCH_CONFIRM_MS = 200.0;
+    private ElapsedTime sideTimer = new ElapsedTime();
+    private Boolean pendingSideFar = null;
 
     // ================= DISTANCE =================
 
     private static final double CAMERA_HEIGHT_IN = 16.25;
-    private static final double CAMERA_ANGLE_DEG = 22.0;
+    private static final double CAMERA_ANGLE_DEG = 21.5;
     private static final double GOAL_TAG_HEIGHT_IN = 50;
 
     // ================= RPM TABLE =================
 
+    // step 5
     private static final double[] RPM_TABLE_DIST_IN = {
-            50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100
+            40, 45, 50, 55, 60, 65, 70, 75, 80, 85
     };
 
+    // step 32
     private static final double[] RPM_TABLE_RPM = {
-            2250, 2280, 2310, 2340, 2370, 2400, 2430, 2460, 2490, 2530, 2570
+            2080, 2110, 2180, 2220, 2270, 2340, 2360, 2490, 2570, 2610
     };
 
     // ================= INITIALIZATION =================
@@ -129,7 +143,8 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
         spinner = hardwareMap.get(DcMotor.class, "spinner");
 
         blocker = hardwareMap.get(Servo.class, "blocker");
-
+        leftflower = hardwareMap.get(Servo.class, "leftflower");
+        rightflower = hardwareMap.get(Servo.class, "rightflower");
         batteryVoltageSensor =
                 hardwareMap.voltageSensor.iterator().next();
 
@@ -138,6 +153,14 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
         limelight.setPollRateHz(50);
         limelight.pipelineSwitch(0);
         limelight.start();
+
+        // Hub bulk caching: read all motor/encoder/sensor data from each hub in
+        // ONE request per loop instead of one request per call, so the loop runs
+        // faster. The cache is cleared at the top of every loop (init and main).
+        hubs = hardwareMap.getAll(LynxModule.class);
+        for (LynxModule hub : hubs) {
+            hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
+        }
 
         // Motor directions
 
@@ -168,21 +191,40 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
 
         blocker.setPosition(BLOCKER_DOWN);
 
-        // ================= INIT: SELECT RED CELL =================
+        // Optional: robot still runs if "indicator" is not in the hardware config
+        indicator = hardwareMap.tryGet(ServoImplEx.class, "indicator");
+        if (indicator != null) {
+            indicator.setPwmRange(new PwmControl.PwmRange(500, 2500));
+        }
+        updateIndicator();
+
+        // ================= INIT: SELECT BLUE CELL =================
 
         while (opModeInInit()) {
+            for (LynxModule hub : hubs) {
+                hub.clearBulkCache();
+            }
 
             GoalTarget preview = findGoal();
-
-            telemetry.addLine("MEET 3 RED DISTANCE RPM");
-            telemetry.addLine("RED ALLIANCE ONLY");
-            telemetry.addLine("STARTS ON FAR CELL");
-            telemetry.addLine("IN TELEOP: GP2 DPAD LEFT/RIGHT = FAR/AUDIENCE");
+            updateIndicator();
+            
+            telemetry.addLine("MEET 3 BLUE DISTANCE RPM");
+            telemetry.addLine("BLUE ALLIANCE ONLY");
+            telemetry.addLine("STARTS ON ALLIANCE CELL");
+            telemetry.addLine("SIDE IS AUTO FROM CAMERA TAGS (GP2 DPAD UP = AUTO ON/OFF)");
+            telemetry.addLine("MANUAL: GP2 DPAD LEFT/RIGHT = FAR/AUDIENCE");
 
             telemetry.addData("Target", targetName());
-            telemetry.addData("Tags Seen", preview.tagCount);
+            telemetry.addData("Tags Seen", "%d (%s)", preview.tagCount, preview.targetIds);
+            telemetry.addData("All Tags In View", preview.allIds);
             telemetry.addData("Limelight Connected",
                     limelight.isConnected());
+            if (indicator != null) {
+                telemetry.addData("Indicator found", indicator.getPosition());
+            } else {
+                telemetry.addData("Indicator NOT found","");
+
+            }
 
             telemetry.update();
         }
@@ -191,7 +233,10 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
 
         while (opModeIsActive()) {
 
-            GoalTarget goal = findGoal();
+            // Fresh sensor readings for this loop (one bulk read per hub)
+            for (LynxModule hub : hubs) {
+                hub.clearBulkCache();
+            }
 
             // ================= DRIVE =================
 
@@ -222,33 +267,32 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
                 shooterEnabled = !shooterEnabled;
             }
 
-            if (gamepad2.yWasPressed()) {
-                autoRpm = !autoRpm;
-            }
-
-            if (gamepad2.dpadUpWasPressed()) {
-                targetRPM += 50;
-                autoRpm = false;
-            }
-
-            if (gamepad2.dpadDownWasPressed()) {
-                targetRPM -= 50;
-                autoRpm = false;
-            }
-
-            // ================= SELECT RED CELL (TELEOP) =================
+    
+            // ================= SELECT BLUE CELL (TELEOP) =================
             // Driver tells the robot which side it is on.
             // Distance is then computed only from that cell's tags.
 
             if (gamepad2.dpadLeftWasPressed()) {
-                farCell = true;           // FAR side  -> tags 30-33
+                farCell = true;           // FAR side  -> tags 42-45
                 selectTargetCell();
+                autoRpm = true;
             }
 
             if (gamepad2.dpadRightWasPressed()) {
-                farCell = false;          // AUDIENCE side -> tags 34-37
+                farCell = false;          // AUDIENCE side -> tags 38-41
                 selectTargetCell();
+                autoRpm = true;
             }
+
+            // Turn automatic side detection on/off
+            if (gamepad2.dpadUpWasPressed()) {
+                autoSide = !autoSide;
+                pendingSideFar = null;
+            }
+
+            // Find the correct goal AFTER selecting the location
+            GoalTarget goal = findGoal();
+            updateIndicator();
 
             if (gamepad2.leftTriggerWasPressed()) {
                 shooterEnabled = false;
@@ -260,9 +304,7 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
 
             // ================= AUTO RPM =================
 
-            // Don't change the target while B is held: every ball in the
-            // volley uses the same RPM.
-            if (autoRpm && !gamepad2.b && goal.visible && goal.distanceIn > 0) {
+            if (autoRpm && goal.visible && goal.distanceIn > 0) {
                 targetRPM = rpmForDistance(goal.distanceIn);
             }
 
@@ -278,11 +320,6 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
 
             boolean atTargetSpeed =
                     Math.abs(rpmError) <= rpmTolerance;
-
-            // readyTimer = how long RPM has stayed continuously at target
-            if (!atTargetSpeed) {
-                readyTimer.reset();
-            }
 
             double shooterPower = 0;
 
@@ -321,7 +358,14 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
             if (gamepad1.rightTriggerWasReleased()) {
                 intake.setPower(0);
             }
-
+            if (gamepad1.dpadUpWasPressed()) {
+                leftflower.setPosition(LEFT_FLOWER_UP);
+                rightflower.setPosition(RIGHT_FLOWER_UP);
+            }
+            if (gamepad1.dpadDownWasPressed()) {
+                leftflower.setPosition(LEFT_FLOWER_DOWN);
+                rightflower.setPosition(RIGHT_FLOWER_DOWN);
+            }
             // ================= SPINNER REVERSE =================
 
             if (gamepad2.rightBumperWasPressed()) {
@@ -363,72 +407,34 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
             if (gamepad2.bWasPressed()) {
                 blocker.setPosition(BLOCKER_UP);
                 blockerTimer.reset();
-                feedState = FeedState.WAIT_READY;
-                shotsFired = 0;
             }
 
             boolean blockerRaised =
                     blockerTimer.milliseconds() >= BLOCKER_RAISE_MS;
 
-            if (gamepad2.b && blockerRaised) {
-
-                switch (feedState) {
-
-                    case WAIT_READY:
-                        // Feeder stopped until RPM is back and steady.
-                        spinner.setPower(0.0);
-                        intake.setPower(0.0);
-
-                        if (shooterEnabled && atTargetSpeed
-                                && readyTimer.milliseconds() >= READY_STABLE_MS) {
-                            rpmAtFeedStart = currentRPM;
-                            feedTimer.reset();
-                            feedState = FeedState.FEEDING;
-                            spinner.setPower(FEEDER_POWER);
-                            intake.setPower(1.0);
-                        }
-                        break;
-
-                    case FEEDING:
-                        boolean shotDetected =
-                                rpmAtFeedStart - currentRPM >= SHOT_DROP_RPM;
-
-                        if (!shooterEnabled || shotDetected
-                                || feedTimer.milliseconds() >= FEED_MAX_MS) {
-                            // Ball went through (or pulse timed out):
-                            // stop and wait for the flywheel to recover.
-                            spinner.setPower(0.0);
-                            intake.setPower(0.0);
-                            feedState = FeedState.WAIT_READY;
-                            readyTimer.reset();
-                            if (shotDetected) shotsFired++;
-                        } else {
-                            spinner.setPower(FEEDER_POWER);
-                            intake.setPower(1.0);
-                        }
-                        break;
-                }
+            if (gamepad2.b && blockerRaised && shooterEnabled && atTargetSpeed) {
+                spinner.setPower(FEEDER_POWER);
+                intake.setPower(1.0);
+            } else if (gamepad2.b) {
+                spinner.setPower(0);
+                intake.setPower(0);
             }
 
-            // Releasing B stops the feeder (it used to keep running).
-            if (gamepad2.bWasReleased()) {
-                spinner.setPower(0.0);
-                intake.setPower(0.0);
-                feedState = FeedState.WAIT_READY;
-            }
+                // ================= TELEMETRY =================
 
-            // ================= TELEMETRY =================
-
-            telemetry.addLine("===== RED LIMELIGHT =====");
+            telemetry.addLine("===== BLUE LIMELIGHT =====");
 
             telemetry.addData("Connected",
                     limelight.isConnected());
 
             telemetry.addData("Target", targetName());
 
-            telemetry.addLine("GP2 DPAD LEFT = FAR | DPAD RIGHT = AUDIENCE");
+            telemetry.addData("Side Select",
+                    autoSide ? "AUTO (camera)" : "MANUAL (dpad)");
 
-            telemetry.addData("Tags Seen", goal.tagCount);
+            telemetry.addData("Tags Seen", "%d (%s)", goal.tagCount, goal.targetIds);
+
+            telemetry.addData("All Tags In View", goal.allIds);
 
             telemetry.addData("Goal Visible", goal.visible);
 
@@ -459,17 +465,16 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
                     "%.2f V", batteryVoltageSensor.getVoltage());
 
             telemetry.addData("Feeder",
-                    !gamepad2.b ? "OFF"
-                            : !blockerRaised ? "RAISING BLOCKER"
-                            : feedState == FeedState.FEEDING ? "FEEDING"
-                            : "WAITING FOR RPM");
-
-            telemetry.addData("Shots Detected", shotsFired);
+                    gamepad2.b
+                            ? (shooterEnabled && atTargetSpeed
+                            ? "FEEDING" : "WAITING FOR RPM")
+                            : "OFF");
 
             telemetry.update();
         }
 
         stopAllMotors();
+        if (indicator != null) indicator.setPosition(INDICATOR_OFF);
         limelight.stop();
     }
 
@@ -480,20 +485,76 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
         int tagCount = 0;
         double ty = 0;
         double distanceIn = 0;
+        String targetIds = "none";   // ids of the tags used for the goal
+        String allIds = "none";      // ids of every tag in view
     }
 
     private void selectTargetCell() {
 
         targetTags = farCell
-                ? RED_FAR_CELL_TAGS
-                : RED_AUDIENCE_CELL_TAGS;
+                ? BLUE_FAR_CELL_TAGS
+                : BLUE_AUDIENCE_CELL_TAGS;
     }
 
     private String targetName() {
 
         return farCell
-                ? "RED FAR CELL (30-33)"
-                : "RED AUDIENCE CELL (34-37)";
+                ? "BLUE FAR CELL (42-45)"
+                : "BLUE AUDIENCE CELL (38-41)";
+    }
+
+    private static boolean inList(int[] list, int id) {
+
+        for (int tag : list) {
+            if (tag == id) return true;
+        }
+
+        return false;
+    }
+
+    // Switch FAR/AUDIENCE from the tags the camera sees.
+    // The side with more tags in view wins. A tie (or no red tags) changes nothing.
+    // The new side must be seen for SIDE_SWITCH_CONFIRM_MS before we switch.
+    private void updateSideFromTags(List<LLResultTypes.FiducialResult> tags) {
+
+        if (!autoSide) {
+            pendingSideFar = null;
+            return;
+        }
+
+        int farSeen = 0;
+        int audienceSeen = 0;
+
+        for (LLResultTypes.FiducialResult tag : tags) {
+            int id = tag.getFiducialId();
+            if (inList(BLUE_FAR_CELL_TAGS, id)) farSeen++;
+            if (inList(BLUE_AUDIENCE_CELL_TAGS, id)) audienceSeen++;
+        }
+
+        if (farSeen == audienceSeen) {
+            pendingSideFar = null;       // nothing seen, or can't tell
+            return;
+        }
+
+        boolean wantFar = farSeen > audienceSeen;
+
+        if (wantFar == farCell) {
+            pendingSideFar = null;       // already on the right side
+            return;
+        }
+
+        if (pendingSideFar == null || pendingSideFar != wantFar) {
+            pendingSideFar = wantFar;    // start confirming the new side
+            sideTimer.reset();
+            return;
+        }
+
+        if (sideTimer.milliseconds() >= SIDE_SWITCH_CONFIRM_MS) {
+            farCell = wantFar;
+            selectTargetCell();
+            autoRpm = true;
+            pendingSideFar = null;
+        }
     }
 
     private boolean isTargetTag(int id) {
@@ -512,6 +573,7 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
         LLResult result = limelight.getLatestResult();
 
         if (result == null || !result.isValid()) {
+            pendingSideFar = null;
             return goal;
         }
 
@@ -520,13 +582,30 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
         List<LLResultTypes.FiducialResult> tags =
                 result.getFiducialResults();
 
+        // Decide FAR or AUDIENCE from ALL Blue tags in view, before filtering.
+        updateSideFromTags(tags);
+
+        StringBuilder allIds = new StringBuilder();
+        StringBuilder targetIds = new StringBuilder();
+
         for (LLResultTypes.FiducialResult tag : tags) {
 
-            if (isTargetTag(tag.getFiducialId())) {
+            int id = tag.getFiducialId();
+
+            if (allIds.length() > 0) allIds.append(", ");
+            allIds.append(id);
+
+            if (isTargetTag(id)) {
                 tySum += tag.getTargetYDegrees();
                 goal.tagCount++;
+
+                if (targetIds.length() > 0) targetIds.append(", ");
+                targetIds.append(id);
             }
         }
+
+        if (allIds.length() > 0) goal.allIds = allIds.toString();
+        if (targetIds.length() > 0) goal.targetIds = targetIds.toString();
 
         if (goal.tagCount > 0) {
             goal.visible = true;
@@ -583,6 +662,15 @@ public class Meet3TeleOpLimelight extends LinearOpMode {
     }
 
     // ================= STOP MOTORS =================
+
+    private void updateIndicator() {
+
+        if (indicator == null) return;
+
+        indicator.setPosition(farCell
+                ? INDICATOR_FAR
+                : INDICATOR_AUDIENCE);
+    }
 
     private void stopAllMotors() {
 

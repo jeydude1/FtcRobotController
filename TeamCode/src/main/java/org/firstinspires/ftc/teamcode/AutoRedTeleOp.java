@@ -1,4 +1,3 @@
-
 package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.hardware.limelightvision.LLResult;
@@ -13,6 +12,8 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.ServoImplEx;
+import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
@@ -37,6 +38,7 @@ public class AutoRedTeleOp extends LinearOpMode {
     private Servo blocker;
     private Servo leftflower;
     private Servo rightflower;
+    private ServoImplEx indicator;   // goBILDA RGB indicator light (PWM)
 
     private VoltageSensor batteryVoltageSensor;
 
@@ -48,10 +50,16 @@ public class AutoRedTeleOp extends LinearOpMode {
 
     private static final double BLOCKER_UP = 0.5;
     private static final double BLOCKER_DOWN = 0.2;
-    private static final double LEFT_FLOWER_UP = 0.15;
+    private static final double LEFT_FLOWER_UP = 0.04;
     private static final double LEFT_FLOWER_DOWN = 0.645;
-    private static final double RIGHT_FLOWER_UP = 0.64;
+    private static final double RIGHT_FLOWER_UP = 0.75;
     private static final double RIGHT_FLOWER_DOWN = 0.135;
+
+    // goBILDA RGB indicator light: servo position -> color (PWM range 500-2500 us).
+    // Shows which side the robot thinks it is on.
+    private static final double INDICATOR_FAR = 0.500;        // green
+    private static final double INDICATOR_AUDIENCE = 0.666;   // purple
+    private static final double INDICATOR_OFF = 0.0;
 
 
     // ================= SHOOTER =================
@@ -183,6 +191,13 @@ public class AutoRedTeleOp extends LinearOpMode {
 
         blocker.setPosition(BLOCKER_DOWN);
 
+        // Optional: robot still runs if "indicator" is not in the hardware config
+        indicator = hardwareMap.tryGet(ServoImplEx.class, "indicator");
+        if (indicator != null) {
+            indicator.setPwmRange(new PwmControl.PwmRange(500, 2500));
+        }
+        updateIndicator();
+
         // ================= INIT: SELECT RED CELL =================
 
         while (opModeInInit()) {
@@ -191,7 +206,8 @@ public class AutoRedTeleOp extends LinearOpMode {
             }
 
             GoalTarget preview = findGoal();
-            
+            updateIndicator();
+
             telemetry.addLine("MEET 3 RED DISTANCE RPM");
             telemetry.addLine("RED ALLIANCE ONLY");
             telemetry.addLine("STARTS ON FAR CELL");
@@ -203,6 +219,12 @@ public class AutoRedTeleOp extends LinearOpMode {
             telemetry.addData("All Tags In View", preview.allIds);
             telemetry.addData("Limelight Connected",
                     limelight.isConnected());
+            if (indicator != null) {
+                telemetry.addData("Indicator found", indicator.getPosition());
+            } else {
+                telemetry.addData("Indicator NOT found","");
+
+            }
 
             telemetry.update();
         }
@@ -245,7 +267,7 @@ public class AutoRedTeleOp extends LinearOpMode {
                 shooterEnabled = !shooterEnabled;
             }
 
-    
+
             // ================= SELECT RED CELL (TELEOP) =================
             // Driver tells the robot which side it is on.
             // Distance is then computed only from that cell's tags.
@@ -270,6 +292,7 @@ public class AutoRedTeleOp extends LinearOpMode {
 
             // Find the correct goal AFTER selecting the location
             GoalTarget goal = findGoal();
+            updateIndicator();
 
             if (gamepad2.leftTriggerWasPressed()) {
                 shooterEnabled = false;
@@ -397,7 +420,7 @@ public class AutoRedTeleOp extends LinearOpMode {
                 intake.setPower(0);
             }
 
-                // ================= TELEMETRY =================
+            // ================= TELEMETRY =================
 
             telemetry.addLine("===== RED LIMELIGHT =====");
 
@@ -451,6 +474,7 @@ public class AutoRedTeleOp extends LinearOpMode {
         }
 
         stopAllMotors();
+        if (indicator != null) indicator.setPosition(INDICATOR_OFF);
         limelight.stop();
     }
 
@@ -638,6 +662,15 @@ public class AutoRedTeleOp extends LinearOpMode {
     }
 
     // ================= STOP MOTORS =================
+
+    private void updateIndicator() {
+
+        if (indicator == null) return;
+
+        indicator.setPosition(farCell
+                ? INDICATOR_FAR
+                : INDICATOR_AUDIENCE);
+    }
 
     private void stopAllMotors() {
 
