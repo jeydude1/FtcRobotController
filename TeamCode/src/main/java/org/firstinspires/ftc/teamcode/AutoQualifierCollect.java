@@ -59,8 +59,8 @@ public class AutoQualifierCollect extends LinearOpMode {
     private static final double RIGHT_FLOWER_UP = 0.75;
     private static final double RIGHT_FLOWER_DOWN = 0.125;
 
-    // Time spinner + intake run before each shot to push the ball up
-    private static final double PREP_MS = 500;
+    // Same spin-up wait as AutoQualifier's START state
+    private static final double SHOOTER_READY_TIMEOUT = 3000;
 
     // ================= SHOOTER (same as AutoQualifier) =================
     private static final double SHOOTER_TICKS_PER_REV = 28.0;
@@ -100,7 +100,8 @@ public class AutoQualifierCollect extends LinearOpMode {
         BLOCKER_DOWN,  // instant: lower blocker so the ball can come in
         FLOWER_DOWN,   // instant: lower flower intake servos to collect
         FLOWER_UP,     // instant: raise flower intake servos after collecting
-        PREP,          // blocker UP, spinner + intake run for PREP_MS to push the ball up
+        BLOCKER_UP,    // instant: raise blocker before shooting
+        SPIN_UP,       // blocker UP, wait for target RPM (or timeout), no feeding yet
         SHOOT          // wait for target RPM, then feed for SHOOTING_TIME
     }
 
@@ -180,14 +181,14 @@ public class AutoQualifierCollect extends LinearOpMode {
                     break;
 
                 case BLOCKER_DOWN:
+                case BLOCKER_UP:
                 case FLOWER_DOWN:
                 case FLOWER_UP:
                     done = true;
                     break;
 
-                case PREP:
-                    spinRequested = true;
-                    done = runtime.milliseconds() > step.ms;
+                case SPIN_UP:
+                    done = atTargetSpeed || runtime.milliseconds() > step.ms;
                     break;
 
                 case SHOOT:
@@ -238,9 +239,9 @@ public class AutoQualifierCollect extends LinearOpMode {
     private List<Step> buildSteps() {
         List<Step> s = new ArrayList<>();
 
-        // Start -> prep (blocker up, spin) -> shoot 1
+        // Start -> spin up (blocker up, wait for RPM) -> drive -> shoot 1
+        s.add(new Step(StepType.SPIN_UP, null, SHOOTER_READY_TIMEOUT));
         s.add(new Step(StepType.DRIVE, new Pose(9, 0, 0), 0));
-        s.add(new Step(StepType.PREP, null, PREP_MS));
         s.add(new Step(StepType.SHOOT, null, 0));
 
         // Lower blocker, strafe right to the flower
@@ -262,8 +263,8 @@ public class AutoQualifierCollect extends LinearOpMode {
         s.add(new Step(StepType.DRIVE, returnPose, 0));
         s.add(new Step(StepType.TURN, new Pose(returnPose.x(), returnPose.y(), SHOOT_HEADING), 0));
 
-        // Blocker up, spin spinner + intake, then shoot 2
-        s.add(new Step(StepType.PREP, null, PREP_MS));
+        // Blocker up, then shoot 2 (SHOOT waits for target RPM, same as AutoQualifier)
+        s.add(new Step(StepType.BLOCKER_UP, null, 0));
         s.add(new Step(StepType.SHOOT, null, 0));
 
         return s;
@@ -296,7 +297,10 @@ public class AutoQualifierCollect extends LinearOpMode {
                 leftFlower.setPosition(LEFT_FLOWER_UP);
                 rightFlower.setPosition(RIGHT_FLOWER_UP);
                 break;
-            case PREP:
+            case BLOCKER_UP:
+                blocker.setPosition(BLOCKER_UP);
+                break;
+            case SPIN_UP:
                 blocker.setPosition(BLOCKER_UP);
                 runtime.reset();
                 break;
