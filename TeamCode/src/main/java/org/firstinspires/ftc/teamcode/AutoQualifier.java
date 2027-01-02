@@ -37,11 +37,10 @@ public class AutoQualifier extends LinearOpMode {
     // ================= ROUTE (Pedro frame, inches) =================
     // Index 0 is the shooting position; the robot shoots once it arrives there.
     private static final Pose[] ROUTE = {
-            new Pose(9, 0, 0),      // forward 9 (shoot here)
-            new Pose(9, -36, 0),    // right 36
-            new Pose(94, -36, 0),   // forward 85
-            new Pose(94, -59, 0),   // right 23 (park)
-            new Pose(94, -57, 0)    // left 2 (final stop)
+            new Pose(-9, 0, 0),      // backward 9 (shoot here)
+            new Pose(-9, -36, 0),    // right 36
+            new Pose(-85, -36, 0),   // backward 85
+            new Pose(-85, -46, 0),   // right 23 (park)
     };
     private static final int SHOOT_INDEX = 0;
 

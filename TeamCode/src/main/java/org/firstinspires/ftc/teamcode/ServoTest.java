@@ -74,6 +74,21 @@ public class ServoTest extends LinearOpMode {
                 right_servo = right_servo + 0.01;
                 sleep(500);
             }
+            if(gamepad1.xWasPressed()){
+                double LEFT_FLOWER_UP = 0.28;
+                double RIGHT_FLOWER_UP = 0.7;
+                leftflower.setPosition(LEFT_FLOWER_UP);
+                rightflower.setPosition(RIGHT_FLOWER_UP);
+                sleep(500);
+            }
+            if(gamepad1.yWasPressed()) {
+                double LEFT_FLOWER_DOWN = 0.78;
+                double RIGHT_FLOWER_DOWN = 0.18;
+
+                leftflower.setPosition(LEFT_FLOWER_DOWN);
+                rightflower.setPosition(RIGHT_FLOWER_DOWN);
+                sleep(500);
+            }
 
             telemetry.addLine("Left Position: "+leftflower.getPosition());
             telemetry.addLine("Right Position: "+rightflower.getPosition());

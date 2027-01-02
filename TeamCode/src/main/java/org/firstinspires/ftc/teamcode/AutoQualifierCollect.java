@@ -54,10 +54,10 @@ public class AutoQualifierCollect extends LinearOpMode {
     private static final double BLOCKER_DOWN = 0.2;   // lets the ball roll in without touching the shooter
 
     // Flower servo positions (same as AutoRedTeleOp)
-    private static final double LEFT_FLOWER_UP = 0.04;
-    private static final double LEFT_FLOWER_DOWN = 0.655;
-    private static final double RIGHT_FLOWER_UP = 0.75;
-    private static final double RIGHT_FLOWER_DOWN = 0.125;
+    private static final double LEFT_FLOWER_UP = 0.28;
+    private static final double LEFT_FLOWER_DOWN = 0.78;
+    private static final double RIGHT_FLOWER_UP = 0.7;
+    private static final double RIGHT_FLOWER_DOWN = 0.18;
 
     // Same spin-up wait as AutoQualifier's START state
     private static final double SHOOTER_READY_TIMEOUT = 3000;
@@ -241,31 +241,53 @@ public class AutoQualifierCollect extends LinearOpMode {
 
         // Start -> spin up (blocker up, wait for RPM) -> drive -> shoot 1
         s.add(new Step(StepType.SPIN_UP, null, SHOOTER_READY_TIMEOUT));
-        s.add(new Step(StepType.DRIVE, new Pose(9, 0, 0), 0));
+        s.add(new Step(StepType.DRIVE, new Pose(-9, 0, 0), 0));
         s.add(new Step(StepType.SHOOT, null, 0));
 
         // Lower blocker, strafe right to the flower
         s.add(new Step(StepType.BLOCKER_DOWN, null, 0));
-        s.add(new Step(StepType.DRIVE, new Pose(9, -36, 0), 0));
+        s.add(new Step(StepType.DRIVE, new Pose(-9, -20, 0), 0));
 
         // Turn, lower flower servos, drive to the ball, collect with blocker down
-        s.add(new Step(StepType.TURN, new Pose(9, -36, COLLECT_HEADING), 0));
+        s.add(new Step(StepType.TURN, new Pose(-9, -20, -COLLECT_HEADING), 0));
         s.add(new Step(StepType.FLOWER_DOWN, null, 0));
-        Pose ballPose = forward(9, -36, COLLECT_HEADING, COLLECT_FORWARD);
+        s.add(new Step(StepType.DRIVE, new Pose(-30, -20,  -COLLECT_HEADING), 0));
+        Pose ballPose = forward(-30, -26, -COLLECT_HEADING, COLLECT_FORWARD);
+        s.add(new Step(StepType.DRIVE, ballPose, 0));
+        s.add(new Step(StepType.INTAKE, null, COLLECT_MS));
+        // go back little to collect missing ball
+        s.add(new Step(StepType.DRIVE, new Pose(-30, -25,  -COLLECT_HEADING), 0));
+        // drive forward to collect the missing balls
         s.add(new Step(StepType.DRIVE, ballPose, 0));
         s.add(new Step(StepType.INTAKE, null, COLLECT_MS));
 
-        // Drive back, turn, drive forward, turn to shoot (blocker still down)
-        s.add(new Step(StepType.DRIVE, new Pose(9, -36, COLLECT_HEADING), 0));
+        // drive backward to shoot
+        s.add(new Step(StepType.DRIVE, new Pose(-30, -20,  -COLLECT_HEADING), 0));
         s.add(new Step(StepType.FLOWER_UP, null, 0));
-        s.add(new Step(StepType.TURN, new Pose(9, -36, RETURN_HEADING), 0));
-        Pose returnPose = forward(9, -36, RETURN_HEADING, RETURN_FORWARD);
-        s.add(new Step(StepType.DRIVE, returnPose, 0));
-        s.add(new Step(StepType.TURN, new Pose(returnPose.x(), returnPose.y(), SHOOT_HEADING), 0));
 
-        // Blocker up, then shoot 2 (SHOOT waits for target RPM, same as AutoQualifier)
-        s.add(new Step(StepType.BLOCKER_UP, null, 0));
-        s.add(new Step(StepType.SHOOT, null, 0));
+        //turn 90 degree and drive forward towards hive
+        s.add(new Step(StepType.TURN, new Pose(-30, -20, Math.toRadians(-180)), 0));
+        Pose hivePose = forward(-30, -20, Math.toRadians(-180), 65);
+        s.add(new Step(StepType.DRIVE, hivePose, 0));
+
+        //Ready to shoot to the hive - strafe 18 inches in X direction - not working why?
+        s.add(new Step(StepType.DRIVE, new Pose(-95, 5, Math.toRadians(-180)), 0));
+
+        //turn to shoot
+        //s.add(new Step(StepType.TURN, new Pose(-95, -20, -COLLECT_HEADING), 0));
+
+
+//        // Drive back, turn, drive forward, turn to shoot (blocker still down)
+        //s.add(new Step(StepType.DRIVE, new Pose(-9, -36, COLLECT_HEADING), 0));
+//        s.add(new Step(StepType.FLOWER_UP, null, 0));
+//        s.add(new Step(StepType.TURN, new Pose(-9, -36, RETURN_HEADING), 0));
+//        Pose returnPose = forward(-9, -36, RETURN_HEADING, RETURN_FORWARD);
+//        s.add(new Step(StepType.DRIVE, returnPose, 0));
+//        s.add(new Step(StepType.TURN, new Pose(returnPose.x(), returnPose.y(), SHOOT_HEADING), 0));
+//
+//        // Blocker up, spin spinner + intake, then shoot 2
+//        s.add(new Step(StepType.PREP, null, PREP_MS));
+//        s.add(new Step(StepType.SHOOT, null, 0));
 
         return s;
     }

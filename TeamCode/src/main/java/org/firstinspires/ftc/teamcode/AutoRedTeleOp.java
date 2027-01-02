@@ -50,10 +50,10 @@ public class AutoRedTeleOp extends LinearOpMode {
 
     private static final double BLOCKER_UP = 0.5;
     private static final double BLOCKER_DOWN = 0.2;
-    private static final double LEFT_FLOWER_UP = 0.04;
-    private static final double LEFT_FLOWER_DOWN = 0.655;
-    private static final double RIGHT_FLOWER_UP = 0.75;
-    private static final double RIGHT_FLOWER_DOWN = 0.125;
+    private static final double LEFT_FLOWER_UP = 0.28;
+    private static final double LEFT_FLOWER_DOWN = 0.78;
+    private static final double RIGHT_FLOWER_UP = 0.7;
+    private static final double RIGHT_FLOWER_DOWN = 0.18;
 
     // goBILDA RGB indicator light: servo position -> color (PWM range 500-2500 us).
     // Shows which side the robot thinks it is on.
